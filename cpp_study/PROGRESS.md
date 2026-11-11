@@ -51,6 +51,14 @@ git push     # 작업 끝난 후
 
 현재(2026-10-21): c 존 사용. IP는 c 존에 붙어 있음, 집 Mac·회사 Mac `~/.ssh/config` 모두 c 존으로 맞춤
 
+## llama.cpp 발표 준비 (2026-11-11 기준)
+
+- 발표 문서: [1111.md](1111.md) (Qwen2.5 1.5B F16, Vulkan 빌드, GGUF 구조, simple.cpp 함수별 In/Out, 계산 그래프, 개인 궁금증)
+- 인스턴스: `asia-northeast1-a` 존의 `vulkan-tutorial`에서 작업 (위 b·c 존과 다름)
+- `llama.cpp/`는 별도 git 저장소(upstream ggml-org)라 이 저장소에 안 올라감. `simple.cpp` 한국어 주석은 [llama-simple-comments.patch](llama-simple-comments.patch)로 저장 → 다른 컴퓨터에서 `cd llama.cpp && git apply ../cpp_study/llama-simple-comments.patch` (llama.cpp commit e6ab7c1 기준)
+- 모델 `qwen2.5-1.5b-instruct-fp16.gguf`(3.31 GiB)와 `build/`(RelWithDebInfo, Vulkan)·`build-debug/`는 VM 디스크에만 있음
+- 남은 것: 발표 전 시연 한 번 미리 실행(첫 실행이 느린 적 있음), 3장 Metadata 표에 `head_count_kv = 2` 추가 여부
+
 ## 현재 위치 (2026-10-21 기준)
 
 **13. Multiple dispatches 완료 → 공개된 장은 모두 마침. 다음: 남은 숙제 정리 (아래 목록)**

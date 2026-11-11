@@ -1,0 +1,105 @@
+diff --git a/examples/simple/simple.cpp b/examples/simple/simple.cpp
+index 9f0a25d..d130834 100644
+--- a/examples/simple/simple.cpp
++++ b/examples/simple/simple.cpp
+@@ -23,8 +23,11 @@ int main(int argc, char ** argv) {
+     // number of tokens to predict
+     int n_predict = 32;
+ 
+-    // parse command line arguments
+-
++    
++    /* 
++    하는 일 : 인자 파싱
++    설명 : -m(모델 경로, 필수), -n(생성 토큰 수, 기본 32), -ngl(GPU에 올릴 레이어 수, 기본 99)을 읽고, 나머지는 프롬프트로 씀
++    */
+     {
+         int i = 1;
+         for (; i < argc; i++) {
+@@ -76,13 +79,14 @@ int main(int argc, char ** argv) {
+             }
+         }
+     }
++    /************************************************* */
+ 
+-    // load dynamic backends
+-
+-    ggml_backend_load_all();
+-
+-    // initialize the model
++    ggml_backend_load_all(); // 백엔드 로드. CPU, Vulkan과 같은 실행 백엔드를 사용할 수 있게 불러옴
+ 
++    /* 
++    하는 일 : 모델 로드
++    설명 : GGUF에서 가중치와 메타데이터를 읽어 llama_model을 만듦.
++    */
+     llama_model_params model_params = llama_model_default_params();
+     model_params.n_gpu_layers = ngl;
+ 
+@@ -92,11 +96,14 @@ int main(int argc, char ** argv) {
+         fprintf(stderr , "%s: error: unable to load model\n" , __func__);
+         return 1;
+     }
++    /************************************************** */
+ 
+-    const llama_vocab * vocab = llama_model_get_vocab(model);
+-    // tokenize the prompt
++    const llama_vocab * vocab = llama_model_get_vocab(model); // vocab 파악. 토큰과 문자열을 서로 변환할 때 쓰는 사전을 모델에서 가져옴.
+ 
+-    // find the number of tokens in the prompt
++    /* 
++    하는 일 : 프롬프트 토큰화
++    설명 : 먼저 개수를 알아낸 뒤, 그 크기로 버퍼를 만들어 프롬프트를 토큰 ID 배열로 바꿈
++    */
+     const int n_prompt = -llama_tokenize(vocab, prompt.c_str(), prompt.size(), NULL, 0, true, true);
+ 
+     // allocate space for the tokens and tokenize the prompt
+@@ -106,7 +113,10 @@ int main(int argc, char ** argv) {
+         return 1;
+     }
+ 
+-    // initialize the context
++    /*
++    하는 일 : context 생성
++    설명 : 추론 중 상태를 담는 객체. 이전 토큰 정보와 logits가 여기에 저장됨
++    */
+ 
+     llama_context_params ctx_params = llama_context_default_params();
+     // n_ctx is the context size
+@@ -123,7 +133,10 @@ int main(int argc, char ** argv) {
+         return 1;
+     }
+ 
+-    // initialize the sampler
++    /*
++    하는 일 : sampler 생성
++    설명 : greedy만 넣은 체인이라, 매번 확률이 가장 높은 토큰을 고름. 입력이 같으면 결과도 대체로 같음
++    */
+ 
+     auto sparams = llama_sampler_chain_default_params();
+     sparams.no_perf = false;
+@@ -131,8 +144,10 @@ int main(int argc, char ** argv) {
+ 
+     llama_sampler_chain_add(smpl, llama_sampler_init_greedy());
+ 
+-    // print the prompt token-by-token
+-
++    /*
++    하는 일 : 프롬프트 출력
++    설명 : 토큰을 다시 문자열로 바꿔 그대로 찍음
++    */
+     for (auto id : prompt_tokens) {
+         char buf[128];
+         int n = llama_token_to_piece(vocab, id, buf, sizeof(buf), 0, true);
+@@ -144,7 +159,10 @@ int main(int argc, char ** argv) {
+         printf("%s", s.c_str());
+     }
+ 
+-    // prepare a batch for the prompt
++    /*
++    하는 일 : 첫 batch 준비
++    설명 : 프롬프트 토큰 전체를 가리키는 batch를 만듦
++    */
+ 
+     llama_batch batch = llama_batch_get_one(prompt_tokens.data(), prompt_tokens.size());
+ 
