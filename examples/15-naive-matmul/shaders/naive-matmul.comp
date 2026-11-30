@@ -1,0 +1,34 @@
+// X[M,K]와 W[K,N]은 행 우선(row-major) FP32 행렬입니다.
+// 스레드 하나가 X의 한 행과 W의 한 열을 곱해 Z[row,col]을 계산합니다.
+// README를 따라 워크그룹, 버퍼, 푸시 상수를 선언한 뒤 main()을 작성합니다.
+#version 450
+
+layout(local_size_x = 8, local_size_y = 8, local_size_z = 1) in;
+
+layout(set = 0, binding = 0, std430) writeonly buffer Output { float values[]; } Z;
+layout(set = 0, binding = 1, std430) readonly buffer Input   { float values[]; } X;
+layout(set = 0, binding = 2, std430) readonly buffer Weight  { float values[]; } W;
+
+layout(push_constant) uniform Parameters
+{
+    uint M;
+    uint N;
+    uint K;
+} p;
+
+void main()
+{
+    uint col = gl_GlobalInvocationID.x;
+    uint row = gl_GlobalInvocationID.y;
+    // 출력 행렬 범위 밖의 스레드는 버퍼에 접근하지 않고 종료
+    if (row >= p.M || col >= p.N)
+        return;
+
+    // X의 row행(K개)과 W의 col열(K개)을 곱해 더함
+    float acc = 0.0;
+    for (uint k = 0; k < p.K; ++k)
+        acc += X.values[row * p.K + k] * W.values[k * p.N + col];
+
+    // 음수도 그대로 저장 (ReLU는 다음 노드에서)
+    Z.values[row * p.N + col] = acc;
+}
