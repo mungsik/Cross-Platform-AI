@@ -59,6 +59,19 @@ git push     # 작업 끝난 후
 - 모델 `qwen2.5-1.5b-instruct-fp16.gguf`(3.31 GiB)와 `build/`(RelWithDebInfo, Vulkan)·`build-debug/`는 VM 디스크에만 있음
 - 남은 것: 발표 전 시연 한 번 미리 실행(첫 실행이 느린 적 있음), 3장 Metadata 표에 `head_count_kv = 2` 추가 여부
 
+## 워크스테이션 `hp@100.100.68.51` (Tailscale, 2026-11-30 추가)
+
+- HP Z2 Mini G1a, Ubuntu 26.04, AMD Radeon 8060S (RADV STRIX_HALO), Vulkan 1.4, g++ 15.2, CMake 4.2, glslc 설치됨
+- 레포: `~/mungsik/Cross-Platform-AI` (seongsik), vAi: `~/mungsik/vAi` (eva 서브모듈 포함)
+- 집 Mac `~/.ssh/id_ed25519.pub` 등록됨. `hp`를 `render`·`video` 그룹에 추가해야 GPU가 보임 (안 하면 llvmpipe만 보임, 2026-11-30 추가 완료)
+
+## 15장 Naive matmul (2026-11-30, 마감 12-02 수)
+
+- upstream main에서 14·15장 폴더만 checkout으로 가져옴 (upstream이 00~13장 main.cpp를 정리해서 전체 merge하면 충돌)
+- 셰이더 `main()`(경계 검사·K 누적·저장)과 `NaiveMatmul`·`Net`·`main()`은 Claude가 README대로 채움 → 복습 필요
+- 워크스테이션 Radeon 8060S에서 빌드·실행 확인: `ReLU(X @ W)` / `2 2` / `0 3`
+- 남은 일: 실행 결과를 스터디 쓰레드에 올리기. 14장(eva 버전 multiple dispatch)은 아직 안 봄
+
 ## 현재 위치 (2026-10-21 기준)
 
 **13. Multiple dispatches 완료 → 공개된 장은 모두 마침. 다음: 남은 숙제 정리 (아래 목록)**
