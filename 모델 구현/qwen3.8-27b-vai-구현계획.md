@@ -207,8 +207,8 @@ upstream의 `models/experimental/qwen3vl`, `lfm2vl`과 같은 구조로 작성�
 | 날짜 | 작업 | 단계 |
 |---|---|---|
 | 12/7(월) | 원본 `Qwen3_5GatedDeltaNet`과 torch 구현 분석, 수식 정리. 게이트 파라미터·L2 정규화 커널 | ③ |
-| 12/8(화) | causal conv 노드(게이트 없는 conv + SiLU). 최성식 님과 `GatedDeltaNetBlock` 인터페이스 확정 | ③ |
-| 12/9(수) | gated delta rule 커널: 토큰 생성용(한 단계 갱신). 원본 덤프 전까지는 직접 만든 FP32 단일 층 PyTorch 코드와 비교 | ③ |
+| 12/8(화) | causal conv 노드(게이트 없는 conv + SiLU) | ③ |
+| 12/9(수) | 최성식 님과 `GatedDeltaNetBlock` 인터페이스 확정(12/8에서 이동). gated delta rule 커널: 토큰 생성용(한 단계 갱신). 원본 덤프 전까지는 직접 만든 FP32 단일 층 PyTorch 코드와 비교 | ③ |
 | 12/10(목) | DeltaNet 상태 버퍼 할당과 초기화, `GatedDeltaNetBlock` 그룹 조립 | ③ |
 | 12/11(금) | 단일 층 검증(FP32 원본 대비) → **DeltaNet 층 일치** | ③ |
 | 12/14(월) | 최성식 님의 하이브리드 디코더 그룹에 DeltaNet 블록 연결 | ③ |
@@ -227,7 +227,7 @@ upstream의 `models/experimental/qwen3vl`, `lfm2vl`과 같은 구조로 작성�
 |---|---|---|
 | 12/7(월) | `transformers==5.26.0` venv 구성, 가중치 다운로드(약 55.6GB), 원본 모델 실행 확인(torch 구현 경로인지 확인) | ① |
 | 12/8(화) | 정답 출력 저장 스크립트(토큰 ID, `pixel_values`, 위치, 층별 출력, logits, 생성 토큰) | ① |
-| 12/9(수) | 축소 모델 생성, 비교 스크립트(오차, 코사인, top-1). 조정원 님과 덤프 형식·허용 오차 확정 → **① 완료** | ① |
+| 12/9(수) | 축소 모델 생성, 비교 스크립트(오차, 코사인, top-1). 조정원 님과 `GatedDeltaNetBlock` 인터페이스, 덤프 형식·허용 오차 확정 → **① 완료** | ① |
 | 12/10(목) | 가중치 로더(이름 매핑, RMSNorm `1 + w` 처리, q_proj 행 순서 변경, BF16 → FP16). upstream #72 규칙에 맞춘 `ModelConfig` | ② |
 | 12/11(금) | 로더 완성(누락·미사용 가중치 확인) → **② 완료**. Partial RoPE(`rotaryDim`) 착수 | ② ③ |
 | 12/14(월) | Partial RoPE, 출력 게이트 분리, 어텐션 단일 층 검증. 조정원 님과 DeltaNet 블록 연결 | ③ |
@@ -247,8 +247,7 @@ upstream의 `models/experimental/qwen3vl`, `lfm2vl`과 같은 구조로 작성�
 
 | 날짜 | 내용 |
 |---|---|
-| 12/8(화) | `GatedDeltaNetBlock` 인터페이스(`in0`/`out0` `[T, 5120]`, 상태 초기화 함수) 확정 |
-| 12/9(수) | 덤프 형식과 허용 오차 확정 |
+| 12/9(수) | `GatedDeltaNetBlock` 인터페이스(`in0`/`out0` `[T, 5120]`, 상태 초기화 함수) 확정, 덤프 형식과 허용 오차 확정 (인터페이스 확정은 조정원 님 개인 사정으로 12/8에서 이동) |
 | 12/14(월) | DeltaNet 블록을 디코더에 연결 |
 | 12/18(금) | 텍스트 27B 일치 확인. 실패하면 12/21부터 두 사람 모두 텍스트 정확도에 집중하고 비전은 예비 기간으로 미룸 |
 | 12/21(월) | chunk 커널 계속 여부 결정. 맞지 않으면 토큰 생성용 커널을 프롬프트에 반복 적용하는 방식으로 마감 |
@@ -290,8 +289,9 @@ upstream의 `models/experimental/qwen3vl`, `lfm2vl`과 같은 구조로 작성�
 
 ### 2026-12-06(일)
 
-- 팀 포크 생성: https://github.com/mungsik/vAi (개인 계정 mungsik). 조정원 님 collaborator 추가는 GitHub 아이디를 받은 뒤 진행합니다.
+- 팀 포크 생성: https://github.com/mungsik/vAi (개인 계정 mungsik). 조정원 님 collaborator 초대 완료(12/6).
 - 로컬 사본 remote 정리: 회사 Mac `13th-vulkan/vAi`와 워크스테이션 `~/mungsik/vAi` 모두 `origin=mungsik/vAi`, `upstream=vaistrata/vAi`(push 차단). 둘 다 upstream master `b82a389`(#72 포함)로 맞춤. 집 Mac에서는 `git clone --recursive git@github.com:mungsik/vAi.git` 후 `git remote add upstream https://github.com/vaistrata/vAi.git`로 같은 구성을 만듭니다.
 - 원본 실행 환경 사전 확인: `transformers==5.26.0` 정식 버전에 `qwen3_5` 구현이 있음. 가중치는 Apache-2.0, safetensors 18개(약 55.6GB).
 - 워크스테이션 상태: `transformers` 미설치, Qwen3.8-27B 가중치 미다운로드(HF 캐시에 `refs`만 있음).
 - 다음 작업(12/7, 최성식): 워크스테이션 venv 구성, 가중치 다운로드, 원본 모델 실행 확인(①).
+- 일정 변경: `GatedDeltaNetBlock` 인터페이스 확정을 12/8(화)에서 12/9(수)로 옮김(조정원 님 개인 사정). 12/9에 덤프 형식·허용 오차와 함께 확정합니다. 인터페이스가 실제로 필요한 블록 조립은 12/10이라 이후 일정은 그대로입니다.
