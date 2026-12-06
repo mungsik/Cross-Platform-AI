@@ -24,3 +24,9 @@
 !/cpp_study/**
 !/question/
 !/question/**
+# 외부 저장소 clone (참고용, 커밋 안 함)
+/cpp_study/kimwoonggon/
+# Model implementation plan (vAi).
+!/모델 구현/
+!/모델 구현/**
+.DS_Store
