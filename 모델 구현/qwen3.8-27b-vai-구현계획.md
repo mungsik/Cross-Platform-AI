@@ -289,7 +289,7 @@ upstream의 `models/experimental/qwen3vl`, `lfm2vl`과 같은 구조로 작성�
 
 ### 2026-12-06(일)
 
-- 팀 포크 생성: https://github.com/mungsik/vAi (개인 계정 mungsik). 조정원 님 collaborator 초대 완료(12/6).
+- 팀 포크 생성: https://github.com/mungsik/vAi (개인 계정 mungsik). 조정원 님(`jwjo7936`) collaborator 초대·수락 완료(12/6).
 - 로컬 사본 remote 정리: 회사 Mac `13th-vulkan/vAi`와 워크스테이션 `~/mungsik/vAi` 모두 `origin=mungsik/vAi`, `upstream=vaistrata/vAi`(push 차단). 둘 다 upstream master `b82a389`(#72 포함)로 맞춤. 집 Mac에서는 `git clone --recursive git@github.com:mungsik/vAi.git` 후 `git remote add upstream https://github.com/vaistrata/vAi.git`로 같은 구성을 만듭니다.
 - 원본 실행 환경 사전 확인: `transformers==5.26.0` 정식 버전에 `qwen3_5` 구현이 있음. 가중치는 Apache-2.0, safetensors 18개(약 55.6GB).
 - 워크스테이션 상태: `transformers` 미설치, Qwen3.8-27B 가중치 미다운로드(HF 캐시에 `refs`만 있음).
