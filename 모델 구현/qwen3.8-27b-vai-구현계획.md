@@ -72,7 +72,7 @@ vAi에는 이미 Qwen3-VL(`models/experimental/qwen3vl`)이 구현되어 있습�
 | 층 수 / hidden | 36 / 4096 | 64 / 5120 |
 | 층 구성 | 모두 일반 어텐션 | Gated DeltaNet 48층 + 일반 어텐션 16층 (3:1 반복) |
 | 어텐션 헤드 | head_dim 128, KV 헤드 8 | head_dim 256, Q 헤드 24 / KV 헤드 4 |
-| 어텐션 출력 게이트 | 없음 | swish 게이트 |
+| 어텐션 출력 게이트 | 없음 | sigmoid 게이트 (`attn * sigmoid(gate)`). config의 `output_gate_type: swish`는 원본 코드에서 쓰이지 않음 |
 | RoPE | interleaved MRoPE, 헤드 전체 회전 | interleaved MRoPE, 헤드 차원의 25%(64)만 회전 |
 | DeltaNet 설정 | 없음 | key 헤드 16, value 헤드 48, 헤드 차원 128, conv 길이 4, 상태 FP32 |
 | FFN | SwiGLU | SwiGLU (17408) |
@@ -89,7 +89,7 @@ vAi에는 이미 Qwen3-VL(`models/experimental/qwen3vl`)이 구현되어 있습�
 | FFN | `GatedFeedForward` 그룹 | |
 | QK-Norm | `TransformerConfig.withQkNorm` | 일반 어텐션 16층 |
 | 어텐션 본체 (GQA) | `Attention`, `CacheManager` | head_dim 256 경로가 이미 있음(Gemma 3) |
-| 출력 게이트 곱 | `GatedMul` | `act(a) * b` 형태 |
+| 출력 게이트 곱 | `GatedMul` (`ActType::Sigmoid`) | `act(a) * b` 형태. 다만 입력 하나 `[..., 2H]`를 반으로 나눠 쓰므로, 게이트와 어텐션 출력을 이어 붙이거나 입력 두 개짜리 변형이 필요 |
 | MRoPE 위치 계산 | qwen3vl `processing.h` | |
 | 비전 인코더 | qwen3vl `groups/vision-encoder.h`, `nodes/interp-pos-embed.h` | DeepStack만 끔 |
 | 이미지 전처리, 토크나이저 | `vai/utils/`의 `ImageProcessor`, 토크나이저 | |
@@ -295,3 +295,22 @@ upstream의 `models/experimental/qwen3vl`, `lfm2vl`과 같은 구조로 작성�
 - 워크스테이션 상태: `transformers` 미설치, Qwen3.8-27B 가중치 미다운로드(HF 캐시에 `refs`만 있음).
 - 다음 작업(12/7, 최성식): 워크스테이션 venv 구성, 가중치 다운로드, 원본 모델 실행 확인(①).
 - 일정 변경: `GatedDeltaNetBlock` 인터페이스 확정을 12/8(화)에서 12/9(수)로 옮김(조정원 님 개인 사정). 12/9에 덤프 형식·허용 오차와 함께 확정합니다. 인터페이스가 실제로 필요한 블록 조립은 12/10이라 이후 일정은 그대로입니다.
+
+### 2026-12-09(수): ① 완료
+
+- 워크스테이션 `~/mungsik/qwen38-ref/`: 원본 실행 venv(`.venv`, CPU torch 2.15.0, transformers 5.26.0)와 GPU용 venv(`.venv-rocm`, torch 2.14.1+rocm7.2). 시스템에 `python3.14-venv`가 없어서 `python3 -m venv --without-pip` 후 `pip3 --python <venv>`로 설치.
+- 가중치 다운로드 완료(HF 캐시, 52GB).
+- 정답 출력: `dumps-27b/`(BF16, CPU, 입력 3개 `text_ko`, `text_en`, `image_dog`, 생성 최대 64토큰). 생성 결과 정상. 축소 모델 정답 출력은 `dumps-tiny/`(FP32).
+- 스크립트(포크 `feat/qwen38-reference`, `models/experimental/qwen38/tools/`): `dump_reference.py`, `make_tiny_model.py`, `compare.py`.
+- **주의 1**: GPU에서 transformers가 Hub의 외부 커널(`Atlas-Inference/gdn` 등)을 자동으로 받아 DeltaNet을 대신 실행함. `USE_HUB_KERNELS=NO`로 꺼야 원본 torch 구현이 정답이 됨(스크립트가 강제 설정).
+- **주의 2**: 원본끼리도 CPU와 GPU(BF16) 결과가 다름. 텍스트는 마지막 층 코사인 약 0.9998, logits top-1 98~100%. 이미지는 마지막 층 코사인 0.970, top-1 88.6%. 허용 오차 초안(코사인 0.999, top-1 99%)은 원본끼리도 통과하지 못하므로 다시 정해야 함(미결정).
+- GPU로 원본을 돌려도 빠르지 않음(전체 2분 24초, CPU 1분 50초). 정답 출력은 CPU 결과를 기준으로 씀.
+
+### 2026-12-13(일): ② 가중치 로더
+
+- `models/experimental/qwen38/config.h`: `ModelConfig::_27B()`, `ModelConfig::Tiny()`(upstream #72 규칙).
+- `models/experimental/qwen38/qwen-weights.h`: 체크포인트 → `Weights` 묶음(이름 매핑과 변환). 노드 슬롯에 넣는 `loadWeights(net)`는 `net.h`가 생기면 대입만 추가하면 됨. **`DeltaNetBlockWeights`가 조정원 님 `GatedDeltaNetBlock`이 받을 가중치 목록(인터페이스)임.**
+- 변환: Qwen3_5RMSNorm은 `1 + w`, DeltaNet gated norm은 `w` 그대로, q_proj는 `[모든 query | 모든 gate]`로 행 재배치, conv1d `[C, L]`, `-exp(A_log)` FP32, gate·up 이어 붙임, patch conv 시간 축 합산. `mtp.*` 15개는 읽지 않음.
+- 검증: 27B에서 MTP 외 1184개를 모두 읽음(남은 것 0개), PyTorch로 따로 계산한 1136개 텐서 값과 일치. FP16 범위를 넘는 가중치 0개. 2^-14 미만이라 0이 되는 값은 전체의 0.4%(vAi 변환 방식).
+- 계획서 수정: 어텐션 출력 게이트는 swish가 아니라 **sigmoid**(원본 코드 기준).
+- 다음(12/14): Partial RoPE, 출력 게이트, 어텐션 단일 층 검증. 조정원 님 진행 상황과 허용 오차 확정 필요.
