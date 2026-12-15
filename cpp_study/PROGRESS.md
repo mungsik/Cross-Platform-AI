@@ -65,6 +65,20 @@ git push     # 작업 끝난 후
 - 레포: `~/mungsik/Cross-Platform-AI` (seongsik), vAi: `~/mungsik/vAi` (eva 서브모듈 포함)
 - 집 Mac `~/.ssh/id_ed25519.pub` 등록됨. `hp`를 `render`·`video` 그룹에 추가해야 GPU가 보임 (안 하면 llvmpipe만 보임, 2026-11-30 추가 완료)
 
+## Qwen3.8 27B vAi 구현 (Team A, 2026-12-06 시작, 마감 2027-01-06)
+
+**이어서 할 때는 [구현계획](../모델%20구현/qwen3.8-27b-vai-구현계획.md)의 "진행 기록"부터 읽기.** 날짜별로 한 일, 검증 결과, 주의점이 있음.
+
+- 코드: 포크 `mungsik/vAi`의 `feat/qwen38-reference` 브랜치, `models/experimental/qwen38/` (2026-12-16 기준 `23f3074`)
+  - 워크스테이션 `~/mungsik/vAi`(빌드 `build/`, Release). 회사 Mac `13th-vulkan/vAi`, 집 Mac은 `git clone --recursive git@github.com:mungsik/vAi.git` 후 `git switch feat/qwen38-reference`
+  - upstream(`vaistrata/vAi`)은 push 금지. 새 변경은 `git fetch upstream` 후 `master`를 맞추고 브랜치에 merge
+- 원본 실행·정답 데이터: 워크스테이션 `~/mungsik/qwen38-ref/` (git에 없음, 워크스테이션 디스크에만 있음)
+  - `.venv`(CPU, transformers 5.26.0), `.venv-rocm`(GPU), `tiny/`(축소 모델), `dumps-27b/`·`dumps-tiny/`(정답 출력), `layer-tests/`(층·블록·토크나이저 테스트 입력)
+  - 27B 가중치: `~/.cache/huggingface/hub/models--Qwen--Qwen3.8-27B/`
+- 테스트 실행 파일(`build/bin/`): `test-rope-qwen38`, `test-attention-qwen38`, `test-block-qwen38`, `test-tokenizer-qwen38`, `check-weights-qwen38`, `demo-qwen38`. 사용법은 각 `tools/*.cpp` 맨 위 주석
+- 2026-12-16 상태: 원본 정답(①)·로더(②)·partial RoPE·어텐션 층·디코더 뼈대·토크나이저·텍스트 데모 틀 완료. **DeltaNet은 정원 님 담당이라 `DeltaNetStub`(입력 그대로 통과)로 비워 둠** → 정원 님 블록 연결, 허용 오차 확정이 다음
+- 주의: upstream #83 이후 AMD에서 Linear가 fp32 입력도 fp16으로 누적함(구현계획 "주의 3"). 테스트가 간헐적으로 멈춘 적 있음(원인 미확인) → `timeout`을 걸고 실행
+
 ## 15장 Naive matmul (2026-11-30, 마감 12-02 수)
 
 - upstream main에서 14·15장 폴더만 checkout으로 가져옴 (upstream이 00~13장 main.cpp를 정리해서 전체 merge하면 충돌)
@@ -191,6 +205,8 @@ cmake --build build --target <타깃 이름>   # 01: instance_example, 03: physi
 ## Claude에게 이어서 부탁할 때
 
 > `cpp_study/PROGRESS.md` 읽고 남은 숙제(02장 마무리, 캡처 제출, 복습)부터 이어서 도와줘. 새 장이 올라왔으면 그것부터.
+>
+> 모델 구현을 이어 할 때: `모델 구현/qwen3.8-27b-vai-구현계획.md`의 진행 기록을 읽고, 워크스테이션(`hp@100.100.68.51`, Tailscale)의 `~/mungsik/vAi`(`feat/qwen38-reference`)에서 이어서 진행해 줘.
 
 - 파이썬은 익숙하고 C++은 처음 배우는 중입니다. 파이썬과 비교하는 설명을 선호합니다.
 - 코드는 README를 보며 직접 채웁니다. 정답 코드를 대신 써 주기보다 문법 설명과 실수 지적을 원합니다.
