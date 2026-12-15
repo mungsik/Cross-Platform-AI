@@ -344,3 +344,12 @@ upstream의 `models/experimental/qwen3vl`, `lfm2vl`과 같은 구조로 작성�
 
   (prefill 코사인. KV 캐시 decode 8토큰도 모두 같은 수준으로 통과)
 - 남은 것: 텍스트 데모(임베딩·lm head·생성 루프, 12/16). DeltaNet 없이는 원본과 같은 출력이 나오지 않으므로 틀과 실행 경로만 확인 가능.
+
+### 2026-12-16(수): 텍스트 데모 틀
+
+- `qwen38/net.h`, `demo.cpp`(`23f3074`): 임베딩 → 하이브리드 디코더(마지막 블록은 마지막 행만) → lm head → `Argmax`(greedy). `prefill()`은 텍스트를 세 MRoPE 축 모두 같은 위치로, `decode()`는 한 토큰씩, `resetCache()`는 KV 캐시와 DeltaNet 상태 초기화. dtype 설정 `"base"`(residual·logits fp32), `"acc32"`(어텐션 블록 Linear·lm head도 fp32 누적). 이미지 입력은 아직 없음(12/21 비전 연결).
+- 실행: `demo-qwen38 <ckpt dir> [27B|tiny] [prompt] [max new tokens] [acc32]`. 토큰화 → prefill → 종료 토큰(`<|im_end|>`, `<|endoftext|>`)이나 길이 제한까지 decode → 디토큰화.
+- 검증(`tools/stub_reference.py`): 원본 모델의 DeltaNet 층도 "입력 그대로 통과"로 바꿔 greedy 생성 → vAi 데모와 비교. 임베딩·위치·lm head·greedy·decode 루프 전체 확인용.
+  - tiny, 영어 프롬프트 16토큰: **16개 모두 일치**
+  - tiny, 한국어 프롬프트 64토큰: 49번째까지 일치(acc32는 47번째). 갈라진 위치에서 원본 1·2위 logit 차이가 0.003, 0.0008인 거의 동점이라 fp16 오차로 순위가 바뀐 것. tiny는 무작위 가중치라 logit이 평평해서 동점이 잦음 → 생성 토큰 비교보다 teacher forcing logits 비교가 정확함.
+- 정원 님 블록이 들어오면 `net.h`의 `using DeltaNetBlock = DeltaNetStub;`만 바꾸고 `load()`에 DeltaNet 가중치 대입을 추가하면 됨.
