@@ -330,3 +330,6 @@ upstream의 `models/experimental/qwen3vl`, `lfm2vl`과 같은 구조로 작성�
 - **주의 3**: upstream #83부터 Linear 기본 누적이 fp16. 커밋 설명과 달리 AMD 경로에서는 fp32 입력·가중치도 fp16으로 누적함(fp32 예외는 Intel 경로에만 있음). 정확도가 필요하면 net의 `tuneDtypes<Name>()`에서 `tune(linear.accDtype(), Dtype::Fp32)`로 지정. 27B 비교 때 fp16 누적 오차가 64층에 걸쳐 얼마나 쌓이는지 확인 필요. AMD 행렬 코어는 fp32 입력도 fp16으로 바꿔 곱하므로, fp32로 돌려도 fp16 반올림 수준(약 1e-3) 오차는 남음.
 - 테스트 실행이 멈춘 일이 두 번 있었으나 재현되지 않음(30회 반복 모두 정상). 다시 생기면 기록.
 - 다음: 하이브리드 디코더 그룹(DeltaNet 자리는 정원 님 블록 연결 전까지 비워 두거나 임시 처리), 토크나이저·chat template 토큰 ID 일치. 정원 님 진행 상황 확인 필요.
+- **토크나이저·chat template**(`1811e96`): vAi 토크나이저가 Qwen3.8의 `tokenizer.json`을 읽지 못했음. 분할 정규식이 결합 문자를 글자와 묶는 `[\p{L}\p{M}]+`를 쓰는데 `\p{M}`이 미지원 → `vai/utils/tokenizer.cpp`에 `\p{M}` 추가(Python `unicodedata` 16.0에서 생성한 321개 범위). `qwen38/processing.h`: `chatPrompt()`(`enable_thinking=False`라 답변 앞에 빈 `<think>\n\n</think>\n\n`), 이미지 자리 확장, 종료 토큰.
+- 검증(`tools/make_tokenizer_cases.py`, `test-tokenizer-qwen38`): 27B 정답 출력 3개(chat 문자열, 프롬프트 토큰 ID, 생성 토큰 디코딩)와 어려운 문자열 14개(한국어, 한중일, 코드, 공백, 이모지, NFD 악센트, 특수 토큰 등) → **17개 모두 일치**.
+- **계획서 수정**: 종료 토큰은 `<|im_end|>`(248046)와 `<|endoftext|>`(248044) 두 개(27B `generation_config.json`). 기존에 적은 "248044 = `<|im_end|>`"는 틀림. tiny는 설정 파일이 달라 248044 하나만 씀.
