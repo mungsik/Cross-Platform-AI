@@ -314,3 +314,19 @@ upstream의 `models/experimental/qwen3vl`, `lfm2vl`과 같은 구조로 작성�
 - 검증: 27B에서 MTP 외 1184개를 모두 읽음(남은 것 0개), PyTorch로 따로 계산한 1136개 텐서 값과 일치. FP16 범위를 넘는 가중치 0개. 2^-14 미만이라 0이 되는 값은 전체의 0.4%(vAi 변환 방식).
 - 계획서 수정: 어텐션 출력 게이트는 swish가 아니라 **sigmoid**(원본 코드 기준).
 - 다음(12/14): Partial RoPE, 출력 게이트, 어텐션 단일 층 검증. 조정원 님 진행 상황과 허용 오차 확정 필요.
+
+### 2026-12-15(화): 어텐션 단일 층 일치 (12/14 계획분)
+
+- upstream 최신(#83, `23f068c`)을 포크 `master`에 반영하고 `feat/qwen38-reference`에 merge(`8033762`). 로더 결과는 merge 전과 같음(tiny 통계 동일).
+- **Partial RoPE**(`6a88a10`, vAi 공통 코드 수정): `RopeConfig::rotaryDim`(0이면 헤드 전체), `rope.comp`는 앞쪽 `rotaryDim`만 회전하고 나머지는 그대로 복사, `Rope` 노드에 token-major 입력(`tokenMajor`) 추가. `Attention`·`CacheManager` 안의 RoPE는 partial을 지원하지 않으므로(검사만 추가) 앞에서 `Rope` 노드로 회전. `test-rope-qwen38`: transformers 수식 대비 회전 차원 최대 오차 9e-4(위치 최대 4096, fp32 각도 한계), 나머지 차원 오차 0.
+- **어텐션 그룹**(`727f6df`, `qwen38/groups/attention.h`의 `GatedAttention`): q_proj → `Slice`로 query·gate 분리 → QK norm → partial `Rope` → `CacheManager`(RoPE 없음) → `Attention` → `* sigmoid(gate)` → o_proj.
+- **검증**(`tools/dump_attention.py`, `test-attention-qwen38`): tiny의 어텐션 층(layer 3)에 고정 입력과 `image_dog`의 실제 MRoPE 위치(233토큰)를 넣어 원본 출력과 비교. prefill과 KV 캐시 decode(225 + 8토큰) 모두 확인.
+
+  | 설정 | prefill 코사인 | decode 코사인 |
+  |---|---|---|
+  | fp16, Linear fp32 누적 | 0.9999997 | 0.9999996 |
+  | fp16, Linear fp16 누적(vAi 기본값) | 0.9999791 | 0.9999899 |
+
+- **주의 3**: upstream #83부터 Linear 기본 누적이 fp16. 커밋 설명과 달리 AMD 경로에서는 fp32 입력·가중치도 fp16으로 누적함(fp32 예외는 Intel 경로에만 있음). 정확도가 필요하면 net의 `tuneDtypes<Name>()`에서 `tune(linear.accDtype(), Dtype::Fp32)`로 지정. 27B 비교 때 fp16 누적 오차가 64층에 걸쳐 얼마나 쌓이는지 확인 필요. AMD 행렬 코어는 fp32 입력도 fp16으로 바꿔 곱하므로, fp32로 돌려도 fp16 반올림 수준(약 1e-3) 오차는 남음.
+- 테스트 실행이 멈춘 일이 두 번 있었으나 재현되지 않음(30회 반복 모두 정상). 다시 생기면 기록.
+- 다음: 하이브리드 디코더 그룹(DeltaNet 자리는 정원 님 블록 연결 전까지 비워 두거나 임시 처리), 토크나이저·chat template 토큰 ID 일치. 정원 님 진행 상황 확인 필요.
