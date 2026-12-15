@@ -333,3 +333,14 @@ upstream의 `models/experimental/qwen3vl`, `lfm2vl`과 같은 구조로 작성�
 - **토크나이저·chat template**(`1811e96`): vAi 토크나이저가 Qwen3.8의 `tokenizer.json`을 읽지 못했음. 분할 정규식이 결합 문자를 글자와 묶는 `[\p{L}\p{M}]+`를 쓰는데 `\p{M}`이 미지원 → `vai/utils/tokenizer.cpp`에 `\p{M}` 추가(Python `unicodedata` 16.0에서 생성한 321개 범위). `qwen38/processing.h`: `chatPrompt()`(`enable_thinking=False`라 답변 앞에 빈 `<think>\n\n</think>\n\n`), 이미지 자리 확장, 종료 토큰.
 - 검증(`tools/make_tokenizer_cases.py`, `test-tokenizer-qwen38`): 27B 정답 출력 3개(chat 문자열, 프롬프트 토큰 ID, 생성 토큰 디코딩)와 어려운 문자열 14개(한국어, 한중일, 코드, 공백, 이모지, NFD 악센트, 특수 토큰 등) → **17개 모두 일치**.
 - **계획서 수정**: 종료 토큰은 `<|im_end|>`(248046)와 `<|endoftext|>`(248044) 두 개(27B `generation_config.json`). 기존에 적은 "248044 = `<|im_end|>`"는 틀림. tiny는 설정 파일이 달라 248044 하나만 씀.
+- **하이브리드 디코더 뼈대**(`16dd7df`, `qwen38/groups/decoder.h`): `AttentionBlock`(norm1 → `GatedAttention` → norm2 → gated FFN, residual 두 번은 각 가지의 마지막 projection에 합침), `DeltaNetStub`(정원 님 블록 자리. `out0 = in0`, 인터페이스 `in0`/`out0` `[T, D]`·`resetState()`만 맞춰 둠), `Decoder<DeltaNetBlock>`(체크포인트 순서대로 DeltaNet 3 : 어텐션 1 + final norm). 27B·tiny 디코더 전체가 빌드됨.
+- 검증(`tools/make_block_case.py`, `test-block-qwen38`): tiny의 마지막 블록(어텐션)에 실제 활성값 `hidden_states[3]`을 넣어 `hidden_states[4]`(블록 출력의 final norm)와 비교. 정답은 원본 모듈로 다시 계산해 차이 0 확인. residual stream은 fp32.
+
+  | 케이스 | fp16, Linear fp32 누적 | fp16, Linear fp16 누적(기본값) |
+  |---|---|---|
+  | text_en (41토큰) | 0.9999999 | 0.9999919 |
+  | text_ko (41토큰) | 0.9999999 | 0.9999919 |
+  | image_dog (233토큰) | 1.0000000 | 0.9999977 |
+
+  (prefill 코사인. KV 캐시 decode 8토큰도 모두 같은 수준으로 통과)
+- 남은 것: 텍스트 데모(임베딩·lm head·생성 루프, 12/16). DeltaNet 없이는 원본과 같은 출력이 나오지 않으므로 틀과 실행 경로만 확인 가능.
